@@ -20,8 +20,19 @@ type Journey struct {
 	Card       string    `json:"card"`
 	FirstAt    time.Time `json:"first_at"`
 	ServiceDay string    `json:"service_day"`
-	Paid       int64     `json:"paid_cents"`
-	Legs       []Leg     `json:"legs"`
+	// Paid is the original receipt from the positive first swipe (原首刷实收),
+	// which refunds are claimed against. It never changes after the tap is stored.
+	Paid int64 `json:"paid_cents"`
+	// RefundedCents is the cumulative value of refund vouchers claimed against
+	// this journey (分次累计), capped at Paid by the refund commit path.
+	RefundedCents int64 `json:"refunded_cents"`
+	// NetPaidCents is Paid minus RefundedCents: the net actual receipt that the
+	// current qualified legs are re-allocated from.
+	NetPaidCents int64 `json:"net_paid_cents"`
+	// RefundBalanceCents is the still-refundable balance of the original
+	// receipt, i.e. Paid minus RefundedCents (退款余额).
+	RefundBalanceCents int64 `json:"refund_balance_cents"`
+	Legs               []Leg `json:"legs"`
 }
 
 type Issue struct {

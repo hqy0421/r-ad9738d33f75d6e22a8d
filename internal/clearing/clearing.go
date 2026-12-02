@@ -12,6 +12,7 @@ import (
 	"fareweave/internal/catalog"
 	"fareweave/internal/events"
 	"fareweave/internal/journey"
+	"fareweave/internal/refund"
 )
 
 var ErrOutOfSequence = errors.New("only the next open cycle can be previewed or closed")
@@ -19,11 +20,17 @@ var ErrOutOfSequence = errors.New("only the next open cycle can be previewed or 
 type Allocation map[string]int64
 
 type Posting struct {
-	JourneyID      string     `json:"journey_id"`
-	OriginCycle    string     `json:"origin_cycle"`
-	PreviouslyPaid Allocation `json:"previously_posted"`
-	Target         Allocation `json:"target"`
-	Delta          Allocation `json:"delta"`
+	JourneyID   string `json:"journey_id"`
+	OriginCycle string `json:"origin_cycle"`
+	// OriginalPaidCents is the immutable first-swipe receipt the journey opened
+	// with. RefundedCents is the cumulative refund vouchers claimed against it
+	// at report time; NetPaidCents is the amount actually divided among legs.
+	OriginalPaidCents int64      `json:"original_paid_cents"`
+	RefundedCents     int64      `json:"refunded_cents"`
+	NetPaidCents      int64      `json:"net_paid_cents"`
+	PreviouslyPaid    Allocation `json:"previously_posted"`
+	Target            Allocation `json:"target"`
+	Delta             Allocation `json:"delta"`
 }
 
 type Report struct {
@@ -130,7 +137,17 @@ func add(to, from Allocation) {
 
 // Preview replays raw evidence that belongs to the requested or an earlier
 // operating month, then subtracts the amounts already recorded in history.
+// It is the refund-free entry point kept for callers that only have taps.
 func Preview(first, cycle string, revision uint64, rows []events.Assignment, history []Snapshot) (Report, error) {
+	return PreviewWithRefunds(first, cycle, revision, rows, history, nil)
+}
+
+// PreviewWithRefunds is Preview with the ledger's refund vouchers. Each
+// journey's target is divided from its net receipt (original first-swipe paid
+// minus cumulative refunds) using the currently qualified legs, so a refund
+// that arrives together with late supplementary taps re-allocates the net
+// amount once. The refund submitter is never used as an allocation carrier.
+func PreviewWithRefunds(first, cycle string, revision uint64, rows []events.Assignment, history []Snapshot, vouchers map[string]refund.Voucher) (Report, error) {
 	if !ValidCycle(cycle) {
 		return Report{}, errors.New("cycle must be YYYY-MM")
 	}
@@ -153,6 +170,7 @@ func Preview(first, cycle string, revision uint64, rows []events.Assignment, his
 		Postings: []Posting{}, Totals: make(Allocation), Issues: built.Issues,
 	}
 	previous := cumulative(history)
+	refunded := refund.TotalsByJourney(vouchers)
 	for _, j := range built.Journeys {
 		old, found := previous[j.ID]
 		delete(previous, j.ID)
@@ -161,7 +179,10 @@ func Preview(first, cycle string, revision uint64, rows []events.Assignment, his
 		if !found {
 			old = entry{origin: j.ServiceDay[:7], paid: make(Allocation)}
 		}
-		report.compare(j.ID, old, Divide(j))
+		paidBack := refunded[j.ID]
+		net := refund.RemainingReceipt(j.Paid, paidBack)
+		target := DivideNet(j, net)
+		report.compareSettled(j.ID, old, target, j.Paid, paidBack, net)
 	}
 	for id, old := range previous {
 		report.compare(id, old, make(Allocation))
@@ -172,7 +193,19 @@ func Preview(first, cycle string, revision uint64, rows []events.Assignment, his
 	return report, nil
 }
 
+// DivideNet allocates an explicit net receipt across a journey's current legs.
+// The journey's own Paid is ignored for the amount (but its legs and weights
+// are used); callers pass Paid minus cumulative refunds.
+func DivideNet(j journey.Journey, netPaid int64) Allocation {
+	j.Paid = netPaid
+	return Divide(j)
+}
+
 func (r *Report) compare(id string, old entry, target Allocation) {
+	r.compareSettled(id, old, target, 0, 0, 0)
+}
+
+func (r *Report) compareSettled(id string, old entry, target Allocation, originalPaid, refundedCents, netPaid int64) {
 	delta := maps.Clone(target)
 	for carrier, amount := range old.paid {
 		delta[carrier] -= amount
@@ -184,8 +217,9 @@ func (r *Report) compare(id string, old entry, target Allocation) {
 		return
 	}
 	r.Postings = append(r.Postings, Posting{
-		JourneyID: id, OriginCycle: old.origin, PreviouslyPaid: old.paid,
-		Target: target, Delta: delta,
+		JourneyID: id, OriginCycle: old.origin,
+		OriginalPaidCents: originalPaid, RefundedCents: refundedCents, NetPaidCents: netPaid,
+		PreviouslyPaid: old.paid, Target: target, Delta: delta,
 	})
 	add(r.Totals, delta)
 }

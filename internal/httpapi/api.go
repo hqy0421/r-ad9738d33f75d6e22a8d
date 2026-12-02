@@ -34,6 +34,11 @@ func New(store *ledger.Store, now func() time.Time) http.Handler {
 	mux.HandleFunc("POST /taps", a.addTap)
 	mux.HandleFunc("GET /taps/{id}", a.getTap)
 	mux.HandleFunc("GET /journeys/{card}", a.journeys)
+	mux.HandleFunc("POST /journeys/{journeyID}/refunds", a.addJourneyRefund)
+	mux.HandleFunc("GET /journeys/{journeyID}/refunds", a.listJourneyRefunds)
+	mux.HandleFunc("POST /refunds", a.addRefund)
+	mux.HandleFunc("GET /refunds", a.listRefunds)
+	mux.HandleFunc("GET /refunds/{id}", a.getRefund)
 	mux.HandleFunc("GET /cycles", a.cycles)
 	mux.HandleFunc("GET /cycles/{cycle}/preview", a.preview)
 	mux.HandleFunc("POST /cycles/{cycle}/close", a.closeCycle)
@@ -176,10 +181,16 @@ func (a *API) getTap(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) journeys(w http.ResponseWriter, r *http.Request) {
-	if s, ok := a.read(w); ok {
-		rows := events.Ordered(s.Catalog, s.Taps, r.PathValue("card"))
-		write(w, http.StatusOK, journey.Build(rows))
+	s, ok := a.read(w)
+	if !ok {
+		return
 	}
+	rows := events.Ordered(s.Catalog, s.Taps, r.PathValue("card"))
+	result := journey.Build(rows)
+	write(w, http.StatusOK, journeyView{
+		Journeys: enrichJourneys(result.Journeys, s.Refunds),
+		Issues:   result.Issues,
+	})
 }
 
 func (a *API) cycles(w http.ResponseWriter, _ *http.Request) {
@@ -209,7 +220,7 @@ func cycleOf(w http.ResponseWriter, r *http.Request) (string, bool) {
 
 func buildReport(s ledger.State, cycle string) (clearing.Report, error) {
 	rows := events.Ordered(s.Catalog, s.Taps, "")
-	report, err := clearing.Preview(s.FirstCycle, cycle, s.Revision, rows, s.Closed)
+	report, err := clearing.PreviewWithRefunds(s.FirstCycle, cycle, s.Revision, rows, s.Closed, s.Refunds)
 	if errors.Is(err, clearing.ErrOutOfSequence) {
 		return report, problem{http.StatusConflict, err.Error()}
 	}

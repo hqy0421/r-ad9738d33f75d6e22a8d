@@ -12,17 +12,19 @@ import (
 	"fareweave/internal/catalog"
 	"fareweave/internal/clearing"
 	"fareweave/internal/events"
+	"fareweave/internal/refund"
 )
 
 const formatVersion = 1
 
 type State struct {
-	Format     int                   `json:"format"`
-	FirstCycle string                `json:"first_cycle"`
-	Revision   uint64                `json:"revision"`
-	Catalog    catalog.Catalog       `json:"catalog"`
-	Taps       map[string]events.Tap `json:"taps"`
-	Closed     []clearing.Snapshot   `json:"closed"`
+	Format     int                       `json:"format"`
+	FirstCycle string                    `json:"first_cycle"`
+	Revision   uint64                    `json:"revision"`
+	Catalog    catalog.Catalog           `json:"catalog"`
+	Taps       map[string]events.Tap     `json:"taps"`
+	Refunds    map[string]refund.Voucher `json:"refunds"`
+	Closed     []clearing.Snapshot       `json:"closed"`
 }
 
 // Store coordinates requests within one process. Give each server its own file.
@@ -44,7 +46,8 @@ func Open(path, firstCycle string) (*Store, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		s.state = State{
 			Format: formatVersion, FirstCycle: firstCycle, Catalog: catalog.New(),
-			Taps: make(map[string]events.Tap), Closed: []clearing.Snapshot{},
+			Taps: make(map[string]events.Tap), Refunds: make(map[string]refund.Voucher),
+			Closed: []clearing.Snapshot{},
 		}
 		if err := s.write(s.state); err != nil {
 			return nil, err
@@ -60,6 +63,10 @@ func Open(path, firstCycle string) (*Store, error) {
 	if s.state.Format != formatVersion || s.state.FirstCycle != firstCycle ||
 		s.state.Catalog.Aliases == nil || s.state.Catalog.Runs == nil || s.state.Taps == nil || s.state.Closed == nil {
 		return nil, errors.New("ledger format, first cycle or required sections do not match")
+	}
+	// Ledgers written before refunds existed omit the section; treat it as empty.
+	if s.state.Refunds == nil {
+		s.state.Refunds = make(map[string]refund.Voucher)
 	}
 	expected := firstCycle
 	for _, snapshot := range s.state.Closed {
