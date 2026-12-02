@@ -1,0 +1,154 @@
+[
+  {
+    "method": "PUT",
+    "path": "/catalog/aliases",
+    "body": {
+      "code": "dock-n",
+      "stop": "north",
+      "from": "2025-01-01T00:00:00+08:00"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/catalog/aliases",
+    "body": {
+      "code": "dock-x",
+      "stop": "junction",
+      "from": "2025-01-01T00:00:00+08:00"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/catalog/aliases",
+    "body": {
+      "code": "dock-s",
+      "stop": "south",
+      "from": "2025-01-01T00:00:00+08:00"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/catalog/runs",
+    "body": {
+      "id": "A-0131",
+      "route": "N7",
+      "carrier": "alder",
+      "vehicle": "N27",
+      "start": "2026-02-01T03:20:00+08:00",
+      "end": "2026-02-01T04:00:00+08:00",
+      "stops": [
+        "north",
+        "quay",
+        "junction"
+      ]
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/catalog/runs",
+    "body": {
+      "id": "B-0201",
+      "route": "S4",
+      "carrier": "birch",
+      "vehicle": "S42",
+      "start": "2026-02-01T04:05:00+08:00",
+      "end": "2026-02-01T04:30:00+08:00",
+      "stops": [
+        "junction",
+        "south"
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/taps",
+    "body": {
+      "id": "north-board",
+      "card": "demo-42",
+      "run_id": "A-0131",
+      "vehicle": "N27",
+      "reader": "N27-front",
+      "code": "dock-n",
+      "at": "2026-02-01T03:32:00+08:00",
+      "kind": "board",
+      "paid_cents": 500
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/taps",
+    "body": {
+      "id": "south-board",
+      "card": "demo-42",
+      "run_id": "B-0201",
+      "vehicle": "S42",
+      "reader": "S42-front",
+      "code": "dock-x",
+      "at": "2026-02-01T04:08:00+08:00",
+      "kind": "board",
+      "paid_cents": 0
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/taps",
+    "body": {
+      "id": "south-alight",
+      "card": "demo-42",
+      "run_id": "B-0201",
+      "vehicle": "S42",
+      "reader": "S42-rear",
+      "code": "dock-s",
+      "at": "2026-02-01T04:24:00+08:00",
+      "kind": "alight",
+      "paid_cents": 0
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/cycles/2026-01/preview"
+  },
+  {
+    "method": "POST",
+    "path": "/cycles/2026-01/close"
+  },
+  {
+    "method": "POST",
+    "path": "/taps",
+    "body": {
+      "id": "north-alight",
+      "card": "demo-42",
+      "run_id": "A-0131",
+      "vehicle": "N27",
+      "reader": "N27-rear",
+      "code": "dock-x",
+      "at": "2026-02-01T03:55:00+08:00",
+      "kind": "alight",
+      "paid_cents": 0
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/journeys/demo-42"
+  },
+  {
+    "method": "GET",
+    "path": "/cycles/2026-02/preview"
+  },
+  {
+    "method": "POST",
+    "path": "/cycles/2026-02/close"
+  },
+  {
+    "method": "GET",
+    "path": "/cycles/2026-01"
+  },
+  {
+    "method": "GET",
+    "path": "/cycles/2026-02/reconciliation"
+  },
+  {
+    "method": "GET",
+    "path": "/cycles/2026-03/preview"
+  }
+]
